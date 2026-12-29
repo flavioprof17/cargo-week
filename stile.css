@@ -35,15 +35,22 @@ select{height:44px;border:0;padding:0 34px 0 13px;max-width:240px;-webkit-appear
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23F1F7F7' stroke-width='2'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 13px center!important}
 option{color:var(--notte);background:#fff}
 
+/* Solo nave: resta il mare, con un pulsante per riavere tutto. */
+#torna{display:none;position:fixed;z-index:3;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);min-height:48px;padding:0 20px;border:0;border-radius:5px;font-weight:600;
+  background:var(--tinta);-webkit-backdrop-filter:var(--sfoca);backdrop-filter:var(--sfoca);box-shadow:inset 0 0 0 1px var(--filo)}
+#torna:hover{background:#0b2c35d1}
+.solonave #torna{display:block}.solonave #mare{cursor:grab!important}
+.solonave :is(header,main,#cartellini,#avviso){display:none}
+
 #cartellini{position:fixed;inset:0;pointer-events:none;overflow:hidden;color:var(--notte)}
 #cartellini div{position:absolute;left:0;top:0;font:700 17px/1 var(--cond);background:#EDF1F2;padding:5px 7px;border-radius:3px;white-space:nowrap}
 #cartellini .oggi{background:var(--giallo)}
 #cartellini .no{opacity:.45}
 #cartellini .oltre{background:#B3261E;color:#fff}
 
-main{position:relative;z-index:2;margin:auto auto 0;width:min(1240px,100% - 32px);padding-bottom:max(14px,env(safe-area-inset-bottom));pointer-events:none}
+main{position:relative;z-index:2;min-height:0;overflow:auto;scrollbar-width:none;margin:auto auto 0;width:min(1240px,100% - 32px);padding-bottom:max(14px,env(safe-area-inset-bottom));pointer-events:none}
 main>*{pointer-events:auto}
-.piano main{flex:1;margin-top:0;display:flex;flex-direction:column;justify-content:safe center;overflow:auto}
+.piano main{flex:1;margin-top:0;display:flex;flex-direction:column;justify-content:safe center}
 .vetro{position:absolute;inset:0;z-index:-1;background:linear-gradient(#1b5a5c73,#0000 45%),var(--tinta);-webkit-backdrop-filter:var(--sfoca);backdrop-filter:var(--sfoca)}
 .ossatura,.carico{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;fill:none}
 .ossatura{z-index:-1}
@@ -51,7 +58,7 @@ main>*{pointer-events:auto}
 #guida{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:10px;padding:8px 8px 8px 16px}
 #guida:empty,#non-salva[hidden]{display:none}
 #non-salva{margin:0 0 10px;padding:8px 16px;border-radius:5px;background:var(--rosso);color:#3A0905;font-weight:600}
-#guida p{margin:0;flex:1 1 230px}
+#guida p{margin:0;flex:1 1 230px;min-width:0;overflow-wrap:anywhere}
 #guida .motivo{order:1;flex-basis:100%;padding:8px 8px 4px 0;border-top:1px solid var(--filo)}#guida .motivo:focus{outline:none}
 main button:not(.pezzo):not(.capo),dialog button{min-height:44px;border:1px solid #dff5f380;background:#dff5f314;border-radius:4px;padding:0 14px;font-weight:600}
 main button:not(.pezzo):not(.capo):hover,dialog button:hover{background:#dff5f333}
@@ -110,6 +117,7 @@ button.forte.forte.forte:hover{background:#FFC63F}
 .vano .pezzo{position:relative;width:100%;height:calc(var(--m)/165*100%);min-height:4px;flex:0 1 auto;container-type:size;border-top:1px solid transparent;background-clip:padding-box;font-size:17px;padding:0 9px;overflow:hidden;display:flex;align-items:center;justify-content:space-between}
 /* L'altezza vale i minuti, come la linea di carico: se il container è basso si riduce la scritta, non la scala. */
 .vano .pezzo i{white-space:nowrap;font:600 14px/1 Barlow,sans-serif}
+@container (max-width:71px){.vano .pezzo i{display:none}}
 @container (max-height:15.9px){.vano .pezzo b{font-size:13px}.vano .pezzo i{font-size:12px}}
 @container (max-height:12.4px){.vano .pezzo b,.vano .pezzo i{font-size:11px}}
 @container (max-height:7.9px){.vano .pezzo b,.vano .pezzo i{display:none}}
@@ -163,7 +171,7 @@ dialog .pericolo{margin-right:auto;border-color:var(--rosso);color:var(--rosso)}
   background:repeating-linear-gradient(90deg,#fff0 0 5px,#0000002b 5px 7px),var(--c);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 50%,#fff)}
 #g-carico i{position:absolute;top:-5px;bottom:-5px;border-left:2px dashed #fff}
 #g-carico.oltre i{border-left:3px solid var(--rosso)}
-.voce{display:grid;grid-template-columns:auto 1fr;gap:0 13px;border-top:1px solid var(--filo);padding:14px 0}
+.voce{display:grid;overflow-wrap:anywhere;grid-template-columns:auto minmax(0,1fr);gap:0 13px;border-top:1px solid var(--filo);padding:14px 0}
 .targa{align-self:start;min-width:46px;text-align:center;font:700 19px/1 var(--cond);padding:13px 9px;border-radius:2px;background:repeating-linear-gradient(90deg,#fff0 0 5px,#0000002b 5px 7px),var(--c);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 50%,#fff)}
 .voce p{margin:0 0 10px}.voce strong{display:block}
 .voce.fatto p{text-decoration:line-through;color:var(--tenue)}.voce.fatto .targa{background:none}
@@ -179,7 +187,7 @@ dialog .pericolo{margin-right:auto;border-color:var(--rosso);color:var(--rosso)}
 @media(max-width:700px){
   header{flex-wrap:wrap;padding-inline:10px;gap:8px}
   h1{font-size:21px;padding:10px}
-  .vista{order:2}.viaggio{order:3}select{width:132px}
+  .vista{order:2}.viaggio{order:3}select{width:152px}
   .piano .viaggio{flex:1;justify-content:space-between}
   main{width:calc(100% - 12px);padding-bottom:max(8px,env(safe-area-inset-bottom))}
   .chiatta{flex-wrap:wrap;gap:4px 8px;justify-content:space-between;padding:8px 14px 12px}#attesa{order:2;flex-basis:100%}#attesa:empty{display:none}
@@ -195,6 +203,8 @@ dialog .pericolo{margin-right:auto;border-color:var(--rosso);color:var(--rosso)}
   #avviso{top:118px}#avviso:has(button){top:auto;bottom:max(10px,env(safe-area-inset-bottom))}
   #cartellini div{font-size:13px;padding:2px 5px}#cartellini span{display:none}
 }
+@media(max-width:350px){.piede{font-size:12px;word-spacing:-1.5px}}
+@media(max-width:700px) and (max-height:600px){body:not(.piano) .vano{flex-basis:96px}}
 @media(max-height:520px) and (min-width:600px){.vano{flex-basis:80px}.vano .pezzo{font-size:14px;gap:0}.vano .pezzo.fatto{height:8px;font-size:0}.vano .pezzo i{display:none}#attesa{padding-block:3px}#attesa .pezzo{height:40px}.capo span{font-size:21px}main{padding-bottom:4px}#scafo{padding-top:11px;padding-bottom:3px}h1{display:none}.piede{padding:1px;min-height:20px}.capo{min-height:32px;padding:0}.ossatura text{font-size:12px}.chiatta{padding-block:2px 4px;margin-bottom:4px}}
 @media(min-aspect-ratio:95/100){#cartellini div:not(.oltre){display:none}}
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}

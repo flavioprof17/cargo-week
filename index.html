@@ -23,8 +23,9 @@
   </div>
   <label class="vista"><span>Vista</span>
     <select id="vista">
-      <option value="alta">Nave</option>
-      <option value="piano">Solo piano di carico</option>
+      <option value="alta">Nave e piano</option>
+      <option value="nave">Solo nave</option>
+      <option value="piano">Solo piano</option>
     </select>
   </label>
 </header>
@@ -44,6 +45,8 @@
     <svg class="carico" aria-hidden="true"></svg>
   </div>
 </main>
+
+<button id="torna">Mostra il piano</button>
 
 <dialog id="modulo" aria-labelledby="t-modulo">
   <form method="dialog" novalidate>

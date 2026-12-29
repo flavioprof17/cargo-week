@@ -6,7 +6,7 @@ import { vernice } from './materia.js';
 
 export const PONTE = 3.6, FONDO = PONTE - 0.5;
 export const xStiva = (i) => -17.5 + i * 6.9;
-export const Z_CHIATTA = 13.6, PONTE_CHIATTA = 1.15;
+export const Z_CHIATTA = 15.4, PONTE_CHIATTA = 1.15;
 const B = 6.5, X0 = -38, SEMI_X = 3.15, SEMI_Z = 4.1;
 
 let seme = 11; const caso = () => (seme = (seme * 16807) % 2147483647) / 2147483647;

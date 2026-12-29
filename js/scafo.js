@@ -43,11 +43,21 @@ export function tracciaScafo(nuovi) {
   // linea di carico: un solo tratto che sale e scende con il limite di ogni giorno
   const linee = box.querySelector('.carico');
   linee.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  // la linea si interrompe sulle scritte dei container, altrimenti sembrano cancellate
+  const buchi = (i, y) => [...vani[i].querySelectorAll('.pezzo b,.pezzo i')].filter((e) => e.offsetWidth).map((e) => {
+    const p = e.offsetParent, x = r[i].x + p.offsetLeft + e.offsetLeft, su = r[i].y - 4 + p.offsetTop + e.offsetTop;
+    return su - 1 < y && su + e.offsetHeight + 1 > y ? [x - 4, x + e.offsetWidth + 4] : null;
+  }).filter(Boolean).sort((a, b) => a[0] - b[0]);
+  const tratto = (i, a, z, y) => {
+    let d = '', x = a;
+    for (const [da, fino] of buchi(i, y)) { if (da > x) d += `M${n(x)} ${y}H${n(da)}`; x = Math.max(x, fino); }
+    return d + (x < z ? `M${n(x)} ${y}H${n(z)}` : '');
+  };
   let t = '', prima = null;
   giorni.forEach((g, i) => {
     const y = quota(g.max), a = i ? (r[i - 1].x2 + r[i].x) / 2 : r[i].x - 4, z = i < 6 ? (r[i].x2 + r[i + 1].x) / 2 : r[i].x2 + 4;
     if (prima !== null && prima !== y) t += `<path d="M${n(a)} ${prima}V${y}"/>`;
-    t += `<path class="${g.oltre ? 'oltre' : ''}" d="M${n(a)} ${y}H${n(z)}"/>`;
+    t += `<path class="${g.oltre ? 'oltre' : ''}" d="${tratto(i, a, z, y)}"/>`;
     prima = y;
   });
   if (R > 60) { const x = n(r[6].x2 + 22); t += `<path d="M${n(r[6].x2 + 4)} ${prima}H${x + 16}"/><circle cx="${x}" cy="${prima}" r="9"/>`; }

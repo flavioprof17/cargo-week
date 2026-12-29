@@ -28,6 +28,7 @@ if (scartati) memoria.scrivi(CHIAVE + '-copia', salvato); // l'originale resta, 
 let adesso = M.oggi();
 let lun = M.lunedi(adesso);
 let scelto = null, aperto = null, inModifica = null, scena = null, vista = 'piano', calato = null;
+let scritte = ''; // quali scritte brevi sono in uso, secondo la larghezza
 let chiesto = null; // il container per cui l'alunno ha chiesto un consiglio
 
 const compito = (id) => stato.compiti.find((c) => c.id === id);
@@ -37,6 +38,11 @@ const maiuscola = (t) => t[0].toUpperCase() + t.slice(1);
 const titolo = (c) => c.testo + (c.parti > 1 ? ` (${c.parte} di ${c.parti})` : '');
 const inAttesa = () => stato.compiti.filter((c) => M.daSistemare(c, adesso))
   .sort((a, b) => a.consegna.localeCompare(b.consegna) || a.parte - b.parte);
+
+// Un secondo tocco nello stesso punto, subito dopo il primo, di solito è un doppio clic e non una nuova scelta.
+let ultimo = { che: '', t: 0 };
+const segna = (che) => { ultimo = { che, t: performance.now() }; };
+const doppio = (che) => ultimo.che === che && performance.now() - ultimo.t < 400;
 
 let timer;
 function avvisa(testo, rimedio) {
@@ -66,7 +72,7 @@ function carica(id, g) {
     avvisa(g < adesso ? 'Questo giorno è già passato.' : `Va consegnato ${giornoBreve(c.consegna)}: scegli un giorno prima.`);
     return;
   }
-  c.giorno = g; scelto = null; calato = id;
+  c.giorno = g; scelto = null; calato = id; segna('stiva' + g);
   const tot = M.minutiDaFare(stato, g, adesso), max = M.limite(stato, g);
   const margine = M.distanza(g, c.consegna);
   salva(); calato = null;
@@ -100,7 +106,7 @@ function testoConsiglio(c, g) {
   return `${giorno}${m.giaQui ? ', dove è già' : ''}: ${fatti.join(' e ')}. Tu che cosa scegli?`;
 }
 function toccaStiva(g) {
-  if (scelto) carica(scelto, g); else apriGiorno(g);
+  if (scelto) carica(scelto, g); else if (!doppio('stiva' + g)) apriGiorno(g);
 }
 
 // ---------- Disegno
@@ -153,7 +159,8 @@ function disegna() {
       crea('button', { onclick: esempio }, 'Prova con un esempio'));
   } else guida.replaceChildren();
 
-  const marchi = [], linee = [], stretto = innerWidth < 700;
+  const marchi = [], linee = [], stretto = innerWidth < 700, medio = innerWidth < 900;
+  scritte = `${stretto}${medio}`;
   document.body.classList.toggle("sceglie", !!sel);
   $('#stive').replaceChildren(...giorni.map((g) => {
     const lista = M.inGiorno(stato, g, adesso);
@@ -165,7 +172,7 @@ function disegna() {
     linee.push({ max, oltre: oltre && !sel, spento: g < adesso || marchio === 'no' });
     let piede = max === 0 && !min ? 'riposo' : `${min} / ${max}`;
     if (marchio === "consigliato" && !stretto) piede = "consigliato";
-    else if (marchio === "ultimo") piede = stretto ? "ultimo" : "ultimo imbarco";
+    else if (marchio === "ultimo") piede = medio ? "ultimo" : "ultimo imbarco";
     else if (marchio === "ok" && !stretto) piede = "libero: " + Math.max(0, max - min);
     const capo = crea('button', { className: 'capo' }, crea('b', {}, M.formato(g, { weekday: 'short' })), crea('span', {}, M.formato(g, { day: 'numeric' })));
     capo.setAttribute('aria-label', `${giornoLungo(g)}, ${min} minuti su ${max}${marchio && marchio !== 'no' ? ', ' + (marchio === 'consigliato' ? marchio : piede) : ''}${tipo === 'no' ? ', non disponibile' : ''}`);
@@ -227,7 +234,7 @@ function disegnaGiorno() {
     crea('b', { className: 'targa' }, M.materia(c.materia).sigla),
     crea('p', {}, crea('strong', {}, titolo(c)), `${M.materia(c.materia).nome}, ${c.minuti} minuti, per ${giornoBreve(c.consegna)}`),
     crea('div', {},
-      crea('button', { className: c.fatto ? '' : 'forte', onclick: () => { c.fatto = !c.fatto; salva(); if (c.fatto) avvisa('Sbarcato. Un container in meno.'); } }, c.fatto ? 'Rimetti a bordo' : 'Fatto'),
+      crea('button', { className: c.fatto ? '' : 'forte', onclick: () => { if (doppio('fatto' + c.id)) return; segna('fatto' + c.id); c.fatto = !c.fatto; salva(); if (c.fatto) avvisa('Sbarcato. Un container in meno.'); } }, c.fatto ? 'Rimetti a bordo' : 'Fatto'),
       ...(c.fatto ? [] : [crea('button', { onclick: () => scegli(c.id) }, 'Sposta')]),
       crea('button', { onclick: () => { $('#giorno').close(); apriModulo(c); } }, 'Modifica')))));
   $('#g-limite').replaceChildren(...[0, 30, 60, 90, 120, 150].map((v) =>
@@ -336,6 +343,7 @@ let trascinato = false;
 $('#pannello').addEventListener('click', (e) => {
   if (trascinato) { trascinato = false; return; }
   const p = e.target.closest('.pezzo'), s = e.target.closest('.stiva');
+  if (s && !scelto && doppio('stiva' + s.dataset.g)) return;
   if (p && (!scelto || !s || p.dataset.id === scelto)) {
     const c = compito(p.dataset.id);
     if (c.fatto) apriGiorno(c.giorno); else scegli(c.id);
@@ -395,10 +403,11 @@ addEventListener('storage', (e) => {
 // ---------- Vista 3D
 function misura() {
   if (!scena || vista === 'piano') return;
+  if (vista === 'nave') { scena.spazio(0, 60); return; }
   const p = $('#pannello').getBoundingClientRect(), h = $('header').getBoundingClientRect();
   scena.spazio(h.bottom, innerHeight - p.top);
 }
-addEventListener('resize', misura);
+addEventListener('resize', () => { if (scritte !== `${innerWidth < 700}${innerWidth < 900}`) disegna(); else misura(); });
 new ResizeObserver(misura).observe($('#pannello'));
 const ritraccia = new ResizeObserver(() => { tracciaScafo(); tracciaChiatta(); });
 ritraccia.observe($('#scafo')); ritraccia.observe($('.chiatta'));
@@ -421,9 +430,10 @@ async function avviaScena() {
   $('#cartellini').replaceChildren(...Array.from({ length: 7 }, () => crea('div')));
   scena = creaScena($('#mare'), {
     foto, cartellini: [...$('#cartellini').children],
-    stiva: (i) => toccaStiva(M.piu(lun, i)),
-    container: (id) => { const c = compito(id); if (scelto && scelto !== id && !M.daSistemare(c, adesso)) carica(scelto, c.giorno); else scegli(id); },
-    lento: () => { if (vista === 'alta') avvisa('Se la nave va a scatti, scegli in alto «Solo piano di carico».'); },
+    // In «Solo nave» si guarda e basta: le scelte si fanno con il piano davanti.
+    stiva: (i) => { if (vista !== 'nave') toccaStiva(M.piu(lun, i)); },
+    container: (id) => { if (vista === 'nave') return; const c = compito(id); if (scelto && scelto !== id && !M.daSistemare(c, adesso)) carica(scelto, c.giorno); else scegli(id); },
+    lento: () => { if (vista === 'alta') avvisa('Se la nave va a scatti, scegli in alto «Solo piano».'); },
   });
   if (!foto) attesaFoto.then((f) => f && scena.cielo(f));
 }
@@ -437,13 +447,21 @@ async function cambiaVista(v, ricorda) {
     }
     if (cambiaVista.ultima !== richiesta) return; // nel frattempo è stata scelta un'altra vista
   }
+  const prima = vista;
   vista = v; $('#vista').value = v;
   if (ricorda) memoria.scrivi(CHIAVE + '-vista', v);
   document.body.classList.toggle('piano', v === 'piano');
+  document.body.classList.toggle('solonave', v === 'nave');
+  if (v === 'nave') { scelto = null; $('#torna').focus(); }
+  if (prima === 'nave' && v !== 'nave') $('#vista').focus();
+  if (prima !== v && (prima === 'nave' || v === 'nave')) scena?.guarda(null); // l'inquadratura riparte da capo
   scena?.attiva(v !== 'piano');
   disegna();
 }
-$('#vista').onchange = (e) => cambiaVista(e.target.value, true);
+// «Solo nave» non si ricorda: riaprendo la pagina si ritrova sempre il piano.
+$('#vista').onchange = (e) => cambiaVista(e.target.value, e.target.value !== 'nave');
+$('#torna').onclick = () => cambiaVista('alta', true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && vista === 'nave') cambiaVista('alta', true); });
 
 disegna();
 $('#non-salva').hidden = memoria.scrivi(CHIAVE + '-prova', '1');
