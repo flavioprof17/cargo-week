@@ -44,7 +44,9 @@ export function creaOceano(renderer, N) {
 
   const near = { count: 2, type: tipo, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false };
   const ping = [new THREE.WebGLRenderTarget(W, N, near), new THREE.WebGLRenderTarget(W, N, near)];
-  const finale = LATI.map(() => [0, 1].map(() => { const t = new THREE.WebGLRenderTarget(N, N, { count: 2, type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: N > 128 ? 16 : 4 }); return t; }));
+  const finale = LATI.map(() => [0, 1].map(() => { const t = new THREE.WebGLRenderTarget(N, N, { count: 2, type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
+    // pendenze: filtro moderato, il resto diventa rugosità; spostamento e schiuma non ne hanno bisogno
+    t.textures[1].anisotropy = 4; t.textures[0].anisotropy = 1; return t; }));
 
   const VS = 'void main(){gl_Position=vec4(position.xy,0.,1.);}';
   const testa = `precision highp float;precision highp sampler2D;layout(location=0) out vec4 A;layout(location=1) out vec4 B;const int N=${N};`;
@@ -57,12 +59,13 @@ export function creaOceano(renderer, N) {
       vec2 H=vec2(h.x*e.x-h.y*e.y,h.x*e.y+h.y*e.x)+vec2(h.z*e.x+h.w*e.y,h.w*e.x-h.z*e.y);vec2 iH=im(H);
       vec2 dx=iH*k.x/K,dz=iH*k.y/K,sx=iH*k.x,sz=iH*k.y,dxx=-H*k.x*k.x/K,dzz=-H*k.y*k.y/K,dxz=-H*k.x*k.y/K;
       A=vec4(dx+im(dz),H+im(dxz));B=vec4(sx+im(sz),dxx+im(dzz));}`, { uH: { value: tH0 }, uT: { value: 0 }, uL: { value: new THREE.Vector3(...LATI) } });
-  const fft = mat(/* glsl */`uniform sampler2D a,b;uniform int uS;uniform bool uX;
+  const fft = mat(/* glsl */`uniform sampler2D a,b;uniform int uS,uR;uniform bool uX;
     vec4 mul(vec2 w,vec4 v){return vec4(w.x*v.x-w.y*v.y,w.x*v.y+w.y*v.x,w.x*v.z-w.y*v.w,w.x*v.w+w.y*v.z);}
-    void main(){ivec2 p=ivec2(gl_FragCoord.xy);int c=p.x/N,i=uX?p.x-c*N:p.y,h=uS/2,e=(i/uS)*h+i%h;
-      ivec2 P=uX?ivec2(c*N+e,p.y):ivec2(p.x,e),Q=uX?ivec2(c*N+e+N/2,p.y):ivec2(p.x,e+N/2);
-      float t=6.28318530718*float(i%uS)/float(uS);vec2 w=vec2(cos(t),sin(t));
-      A=texelFetch(a,P,0)+mul(w,texelFetch(a,Q,0));B=texelFetch(b,P,0)+mul(w,texelFetch(b,Q,0));}`, { a: { value: null }, b: { value: null }, uS: { value: 2 }, uX: { value: true } });
+    void main(){ivec2 p=ivec2(gl_FragCoord.xy);int c=p.x/N,i=uX?p.x-c*N:p.y,h=uS/uR,e=(i/uS)*h+i%h;
+      ivec2 P=uX?ivec2(c*N+e,p.y):ivec2(p.x,e),D=uX?ivec2(N/uR,0):ivec2(0,N/uR);
+      A=texelFetch(a,P,0);B=texelFetch(b,P,0);
+      for(int m=1;m<uR;m++){P+=D;float t=6.28318530718*float((m*(i%uS))%uS)/float(uS);vec2 w=vec2(cos(t),sin(t));
+        A+=mul(w,texelFetch(a,P,0));B+=mul(w,texelFetch(b,P,0));}}`, { a: { value: null }, b: { value: null }, uS: { value: 2 }, uR: { value: 4 }, uX: { value: true } });
   const comp = mat(/* glsl */`uniform sampler2D a,b,uPrima;uniform int uC;uniform float uSj,uDt;
     void main(){ivec2 p=ivec2(gl_FragCoord.xy),q=p+ivec2(uC*N,0);vec4 u=texelFetch(a,q,0),v=texelFetch(b,q,0);const float l=${LAMBDA.toFixed(3)};
       float J=(1.+l*v.z)*(1.+l*v.w)-l*l*u.w*u.w;
@@ -78,14 +81,15 @@ export function creaOceano(renderer, N) {
     N, uscita, altezzaSignificativa: 4 * Math.sqrt(varianza),
     passo(t, dt) {
       evolvi.uniforms.uT.value = t; passa(evolvi, ping[0]); let da = 0;
-      for (const x of [true, false]) for (let s = 2; s <= N; s *= 2) {
+      for (const x of [true, false]) for (let s = 1; s < N;) {
+        const radice = s === 1 && Math.log2(N) % 2 ? 2 : 4; s *= radice; fft.uniforms.uR.value = radice; // a gruppi di 4: metà dei passaggi
+       
         fft.uniforms.a.value = ping[da].textures[0]; fft.uniforms.b.value = ping[da].textures[1]; fft.uniforms.uS.value = s; fft.uniforms.uX.value = x; da ^= 1; passa(fft, ping[da]);
       }
       const nuovo = lato ^ 1; comp.uniforms.a.value = ping[da].textures[0]; comp.uniforms.b.value = ping[da].textures[1]; comp.uniforms.uDt.value = dt;
       finale.forEach((f, c) => { comp.uniforms.uPrima.value = f[lato].textures[0]; comp.uniforms.uC.value = c; comp.uniforms.uSj.value = sigmaJ[c]; passa(comp, f[nuovo]); uscita.spost[c] = f[nuovo].textures[0]; uscita.pend[c] = f[nuovo].textures[1]; });
       lato = nuovo; renderer.setRenderTarget(null);
     },
-    butta() { [...ping, ...finale.flat()].forEach((t) => t.dispose()); tH0.dispose(); },
   };
 }
 

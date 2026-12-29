@@ -300,7 +300,7 @@ export function creaNave() {
   o.monta(nave);
 
   // ---------- scritte
-  const nome = scritta('ANTICIPO', 1024, 160, 150), porto = scritta('', 1024, 256, 100, '#d9d8d0', (g) => { g.font = '700 120px "Barlow Condensed", sans-serif'; g.fillText('ANTICIPO', 512, 82); g.font = '600 76px "Barlow Condensed", sans-serif'; g.fillText('GENOVA', 512, 192); });
+  const nome = scritta('CARGO WEEK', 1024, 160, 150), porto = scritta('', 1024, 256, 100, '#d9d8d0', (g) => { g.font = '700 120px "Barlow Condensed", sans-serif'; g.fillText('CARGO WEEK', 512, 82); g.font = '600 76px "Barlow Condensed", sans-serif'; g.fillText('GENOVA', 512, 192); });
   const marca = scritta('', 256, 256, 60, '#e9e8e0', (g) => { g.lineWidth = 11; g.beginPath(); g.arc(92, 128, 48, 0, 7); g.stroke(); g.fillRect(22, 122, 140, 12); g.fillRect(196, 40, 9, 176); for (let i = 0; i < 4; i++) g.fillRect(205, 40 + i * 55, 36, 10); });
   const pesc = scritta('', 128, 512, 74, '#e9e8e0', (g) => { ['5', '4', '3', '2'].forEach((n, i) => g.fillText(n, 64, 60 + i * 128)); });
   const avviso = scritta('', 1024, 128, 90, '#a3231a', (g) => { g.font = '700 100px "Barlow Condensed", sans-serif'; g.fillText('LA SICUREZZA PRIMA DI TUTTO', 512, 68); });

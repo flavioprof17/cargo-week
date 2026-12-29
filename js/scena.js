@@ -15,13 +15,13 @@ export function creaScena(canvas, op) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(25, 1, 1, 9000);
-  let alta = op.qualita === 'alta', attiva = true;
+  let attiva = true;
 
   // Cielo fotografico se è arrivato, altrimenti quello calcolato; la foto può anche subentrare dopo.
   let cielo, volta = null;
   function usaCielo(foto) {
     let cubo;
-    if (foto) { const c = creaCieloFoto(renderer, foto); cubo = c.cubo; volta = c.volta; cielo = null; scene.add(volta); } else cubo = cielo = creaCielo(renderer, alta ? 1536 : 768);
+    if (foto) { const c = creaCieloFoto(renderer, foto); cubo = c.cubo; volta = c.volta; cielo = null; scene.add(volta); } else cubo = cielo = creaCielo(renderer, 1536);
     scene.background = cielo;
     const pm = new THREE.PMREMGenerator(renderer), prima = scene.environment; scene.environment = pm.fromCubemap(cubo).texture; pm.dispose(); prima?.dispose();
     return cubo;
@@ -29,7 +29,7 @@ export function creaScena(canvas, op) {
   const cubo = usaCielo(op.foto);
   scene.environmentIntensity = .95;
   const sole = new THREE.DirectionalLight('#ffd9a6', 5.2); sole.position.copy(SOLE).multiplyScalar(110);
-  sole.castShadow = true; Object.assign(sole.shadow.camera, { left: -46, right: 46, top: 34, bottom: -26, near: 20, far: 200 });
+  sole.castShadow = true; sole.shadow.mapSize.set(4096, 4096); Object.assign(sole.shadow.camera, { left: -46, right: 46, top: 34, bottom: -26, near: 20, far: 200 });
   sole.shadow.bias = -.0004; sole.shadow.normalBias = .05; scene.add(sole, sole.target);
 
   const mare = creaMare(renderer, cubo); scene.add(mare.mesh);
@@ -40,16 +40,22 @@ export function creaScena(canvas, op) {
 
   // ---------- Riflesso della nave
   const specchio = new THREE.WebGLRenderTarget(1024, 640, { type: THREE.HalfFloatType, samples: 2 });
-  const cam2 = new THREE.PerspectiveCamera(), dir = new THREE.Vector3(), taglio = new THREE.Plane(new THREE.Vector3(0, 1, 0), .15);
+  const cam2 = new THREE.PerspectiveCamera(), dir = new THREE.Vector3(), taglio = new THREE.Plane(), v4 = new THREE.Vector4(), q4 = new THREE.Vector4();
+  // Taglia ciò che sta sott'acqua inclinando il piano vicino della prospettiva: renderer.clippingPlanes farebbe cambiare programma a tutti i materiali, due volte per fotogramma.
+  function sommerso() {
+    taglio.setComponents(0, 1, 0, .15).applyMatrix4(cam2.matrixWorldInverse); v4.set(taglio.normal.x, taglio.normal.y, taglio.normal.z, taglio.constant);
+    const e = cam2.projectionMatrix.elements; q4.set((Math.sign(v4.x) + e[8]) / e[0], (Math.sign(v4.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
+    v4.multiplyScalar(2 / v4.dot(q4)); e[2] = v4.x; e[6] = v4.y; e[10] = v4.z + 1; e[14] = v4.w;
+  }
   function rifletti() {
     camera.getWorldDirection(dir);
     cam2.position.copy(camera.position); cam2.position.y *= -1; dir.y *= -1;
     cam2.up.set(0, 1, 0); cam2.lookAt(dir.add(cam2.position)); cam2.updateMatrixWorld();
     cam2.projectionMatrix.copy(camera.projectionMatrix); cam2.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
     mare.u.uProj.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(cam2.projectionMatrix).multiply(cam2.matrixWorldInverse);
-    mare.mesh.visible = false; if (volta) volta.visible = false; scene.background = null; renderer.shadowMap.autoUpdate = false; renderer.clippingPlanes = [taglio];
+    mare.mesh.visible = false; if (volta) volta.visible = false; scene.background = null; renderer.shadowMap.autoUpdate = false; sommerso();
     renderer.setRenderTarget(specchio); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(scene, cam2); renderer.setRenderTarget(null);
-    mare.mesh.visible = true; if (volta) volta.visible = true; scene.background = cielo; renderer.shadowMap.autoUpdate = true; renderer.clippingPlanes = [];
+    mare.mesh.visible = true; if (volta) volta.visible = true; scene.background = cielo; renderer.shadowMap.autoUpdate = true;
   }
 
   // ---------- Container
@@ -143,7 +149,7 @@ export function creaScena(canvas, op) {
   function vola(pos, c) { if (primo || fermo) { camera.position.copy(pos); ctrl.target.copy(c); primo = false; return; } volo = { t: 0, p0: camera.position.clone(), c0: ctrl.target.clone(), pos, c }; }
   function dimensiona() {
     const w = innerWidth, h = innerHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, alta ? 2 : 1.25)); renderer.setSize(w, h, false); if (alta) effetti.misura(canvas.width, canvas.height);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h, false); effetti.misura(canvas.width, canvas.height);
     camera.aspect = w / h; camera.setViewOffset(w, h, guardata !== null && w > 700 ? 190 : 0, (giu - su) / 2, w, h); camera.updateProjectionMatrix();
   }
   function spazio(a, b) {
@@ -175,19 +181,17 @@ export function creaScena(canvas, op) {
 
   // ---------- Ciclo
   const orologio = { prima: 0, t: 0, lenti: 0, misurati: 0, scarto: 0 };
-  function qualita(q) {
-    attiva = q !== 'piano'; if (attiva) alta = q === 'alta';
-    const lato = alta ? 4096 : 1024; if (sole.shadow.mapSize.x !== lato) { sole.shadow.mapSize.set(lato, lato); sole.shadow.map?.dispose(); sole.shadow.map = null; }
-    renderer.toneMappingExposure = alta ? 1.25 : 1.6;
-    mare.dettaglio(alta); mare.u.uHaSpecchio.value = alta ? 1 : 0; mare.u.uSpecchio.value = specchio.texture;
+  function attivaScena(si) {
+    attiva = si;
+    mare.prepara(); mare.u.uHaSpecchio.value = 1; mare.u.uSpecchio.value = specchio.texture;
     dimensiona(); orologio.misurati = orologio.lenti = 0; orologio.prima = 0;
     renderer.setAnimationLoop(attiva ? ciclo : null);
   }
   function ciclo(ms) {
     if (!orologio.prima) orologio.prima = ms;
-    let dt = (ms - orologio.prima) / 1000; if (!alta && dt < .03) return; // 30 fps bastano e risparmiano batteria
+    let dt = (ms - orologio.prima) / 1000;
     orologio.prima = ms;
-    if (alta && dt < .5 && ++orologio.misurati > 60) { if (dt > .045) orologio.lenti++; if (orologio.misurati > 210) { if (orologio.lenti > 105) { orologio.misurati = -1e9; op.lento(); return; } orologio.misurati = 60; orologio.lenti = 0; } }
+    if (dt < .5 && ++orologio.misurati > 60) { if (dt > .045) orologio.lenti++; if (orologio.misurati > 210) { if (orologio.lenti > 105) { orologio.misurati = -1e9; op.lento(); return; } orologio.misurati = 60; orologio.lenti = 0; } }
     dt = Math.min(dt, .06); orologio.t += fermo ? 0 : dt; const t = orologio.t;
     mare.passo(t, fermo ? 0 : dt);
 
@@ -204,12 +208,12 @@ export function creaScena(canvas, op) {
     ctrl.update(); if (camera.position.y < 2.2) camera.position.y = 2.2; camera.updateMatrixWorld();
     if (volta) volta.position.copy(camera.position);
     acqua.value = -nave.position.y;
-    if (alta) { rifletti(); effetti.disegna(scene, camera, t); } else renderer.render(scene, camera);
+    rifletti(); effetti.disegna(scene, camera, t);
     op.cartellini.forEach((el, i) => {
       v.set(xStiva(i), 2.7, 6.7).applyMatrix4(nave.matrixWorld).project(camera);
       el.style.transform = `translate(${((v.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - v.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-50%)`;
       el.style.visibility = v.z < 1 && camera.position.z > 2 ? '' : 'hidden';
     });
   }
-  return { aggiorna, spazio, guarda, qualita, cielo(foto) { mare.u.uCielo.value = usaCielo(foto); } };
+  return { aggiorna, spazio, guarda, attiva: attivaScena, cielo(foto) { mare.u.uCielo.value = usaCielo(foto); } };
 }

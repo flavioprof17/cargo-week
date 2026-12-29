@@ -1,4 +1,5 @@
 import * as M from './modello.js';
+import { tracciaScafo, tracciaChiatta } from './scafo.js';
 
 const $ = (s) => document.querySelector(s);
 const CHIAVE = 'nave-anticipo';
@@ -23,7 +24,8 @@ try {
 
 let adesso = M.oggi();
 let lun = M.lunedi(adesso);
-let scelto = null, aperto = null, inModifica = null, scena = null, vista = 'piano', erroreSalva = false;
+let scelto = null, aperto = null, inModifica = null, scena = null, vista = 'piano', erroreSalva = false, calato = null;
+let chiesto = null; // il container per cui l'alunno ha chiesto un consiglio
 
 const compito = (id) => stato.compiti.find((c) => c.id === id);
 const giornoLungo = (g) => M.formato(g, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -34,10 +36,18 @@ const inAttesa = () => stato.compiti.filter((c) => M.daSistemare(c, adesso))
   .sort((a, b) => a.consegna.localeCompare(b.consegna) || a.parte - b.parte);
 
 let timer;
-function avvisa(testo) {
+function avvisa(testo, rimedio) {
   const a = $('#avviso');
-  a.textContent = testo; a.classList.add('si');
-  clearTimeout(timer); timer = setTimeout(() => a.classList.remove('si'), 4500);
+  a.replaceChildren(testo, ...(rimedio ? [crea('button', { onclick: () => { a.classList.remove('si'); rimedio(); } }, 'Annulla')] : []));
+  a.classList.add('si');
+  clearTimeout(timer); timer = setTimeout(() => a.classList.remove('si'), rimedio ? 10000 : 4500);
+}
+// La giornata può cambiare con la pagina aperta: si ricontrolla ogni tanto e prima di ogni scelta che dipende da oggi.
+function aggiornaOggi() {
+  const g = M.oggi();
+  if (g === adesso) return;
+  adesso = g; if (lun < M.lunedi(g)) lun = M.lunedi(g);
+  disegna();
 }
 function salva() {
   if (!memoria.scrivi(CHIAVE, JSON.stringify(stato)) && !erroreSalva) {
@@ -49,16 +59,17 @@ function salva() {
 
 // ---------- Azioni
 function carica(id, g) {
+  aggiornaOggi();
   const c = compito(id);
   const tipo = M.imbarco(c, g, adesso);
   if (tipo === 'no') {
     avvisa(g < adesso ? 'Questo giorno è già passato.' : `Va consegnato ${giornoBreve(c.consegna)}: scegli un giorno prima.`);
     return;
   }
-  c.giorno = g; scelto = null;
+  c.giorno = g; scelto = null; calato = id;
   const tot = M.minutiDaFare(stato, g, adesso), max = M.limite(stato, g);
   const margine = M.distanza(g, c.consegna);
-  salva();
+  salva(); calato = null;
   if (tot > max) avvisa(`${maiuscola(giornoBreve(g))} è oltre la linea di carico: ${tot} minuti su ${max}.`);
   else if (tipo === 'ritardo') avvisa('Caricato. La consegna è arrivata, ma puoi ancora recuperare.');
   else if (tipo === 'ultimo') avvisa('Caricato all’ultimo imbarco: se salta, non resta un altro giorno.');
@@ -69,6 +80,25 @@ function scegli(id) {
   if ($('#giorno').open) $('#giorno').close();
   disegna();
 }
+function scarica(id) {
+  const c = compito(id);
+  scelto = null;
+  if (!c.giorno) { disegna(); return; }
+  c.giorno = null; salva(); avvisa('Rimesso sulla chiatta.');
+}
+function chiediConsiglio(id) {
+  aggiornaOggi(); chiesto = id; disegna();
+  $('#guida .motivo')?.focus(); // il pulsante sparisce: chi usa tastiera o lettore di schermo arriva alla risposta
+}
+function testoConsiglio(c, g) {
+  if (!g) return 'Qui non trovo un giorno adatto. Prova a cambiare settimana, oppure i minuti di un giorno.';
+  const m = M.motivi(stato, c, g, adesso), giorno = maiuscola(giornoBreve(g));
+  const fatti = [m.dopo > m.max ? `arriveresti a ${m.dopo} minuti su ${m.max}, oltre la linea di carico` : `hai ${m.liberi} minuti liberi`];
+  if (m.pezzo) fatti.push(`un altro pezzo di questo lavoro è ${giornoBreve(m.pezzo)}, quindi non sono attaccati`);
+  else if (m.tipo === 'ultimo') fatti.push('è l’ultimo giorno prima della consegna');
+  else if (m.tipo === 'ok') fatti.push(`ti ${m.margine === 1 ? 'resta 1 giorno' : `restano ${m.margine} giorni`} di margine`);
+  return `${giorno}${m.giaQui ? ', dove è già' : ''}: ${fatti.join(' e ')}. Tu che cosa scegli?`;
+}
 function toccaStiva(g) {
   if (scelto) carica(scelto, g); else apriGiorno(g);
 }
@@ -77,12 +107,15 @@ function toccaStiva(g) {
 function bottonePezzo(c, breve) {
   const m = M.materia(c.materia);
   const b = crea('button', {
-    className: 'pezzo' + (c.id === scelto ? ' scelto' : '') + (c.fatto ? ' fatto' : ''),
+    className: 'pezzo' + (c.id === scelto ? ' scelto' : '') + (c.fatto ? ' fatto' : '') + (c.id === calato ? ' cala' : ''),
     title: `${m.nome}: ${titolo(c)}`, stile: { '--c': m.colore, '--m': c.minuti }, dati: { id: c.id },
-  }, m.sigla);
+  }, crea('b', {}, m.sigla));
   b.setAttribute('aria-label', `${m.nome}, ${titolo(c)}, ${c.minuti} minuti, per ${giornoLungo(c.consegna)}${c.fatto ? ', fatto' : ''}`);
   b.setAttribute('aria-pressed', c.id === scelto);
-  if (!breve) b.append(crea('span', {}, `${c.consegna < adesso ? "scaduto" : 'per ' + M.formato(c.consegna, { weekday: 'short', day: 'numeric' })}: ${titolo(c)}`));
+  if (breve) b.append(crea('i', {}, c.fatto ? 'fatto' : `${c.minuti} min`));
+  else b.append(crea('span', {},
+    crea('small', {}, (c.consegna < adesso ? 'scaduto' : 'per ' + M.formato(c.consegna, { weekday: 'short', day: 'numeric' })) + (c.parti > 1 ? `, parte ${c.parte} di ${c.parti}` : '')),
+    c.testo));
   return b;
 }
 
@@ -93,6 +126,8 @@ function disegna() {
   const attesa = inAttesa();
   const sel = scelto && compito(scelto);
   if (!sel) scelto = null;
+  if (chiesto !== scelto) chiesto = null;
+  const cons = sel && chiesto ? M.consiglio(stato, sel, giorni, adesso) : null;
 
   $('#periodo').textContent = `${M.formato(giorni[0], { day: 'numeric', month: 'short' })} – ${M.formato(giorni[6], { day: 'numeric', month: 'short' })}`;
   $('#indietro').disabled = lun <= M.lunedi(adesso);
@@ -107,6 +142,9 @@ function disegna() {
     guida.replaceChildren(
       crea('p', {}, crea('strong', {}, `${M.materia(sel.materia).nome}: ${titolo(sel)}`),
         possibili ? `, per ${giornoBreve(sel.consegna)}. Scegli la stiva.` : `, per ${giornoBreve(sel.consegna)}. In questa settimana non ci sono giorni utili.`),
+      ...(chiesto ? [crea('p', { className: 'motivo', tabIndex: -1 }, testoConsiglio(sel, cons))]
+        : possibili ? [crea('button', { onclick: () => chiediConsiglio(sel.id) }, 'Dammi un consiglio')] : []),
+      ...(M.daSistemare(sel, adesso) ? [] : [crea('button', { onclick: () => scarica(sel.id) }, 'Rimetti sulla chiatta')]),
       crea('button', { onclick: () => apriModulo(sel) }, 'Modifica'),
       crea('button', { onclick: () => scegli(sel.id) }, 'Annulla'));
   } else if (!stato.compiti.length) {
@@ -115,8 +153,7 @@ function disegna() {
       crea('button', { onclick: esempio }, 'Prova con un esempio'));
   } else guida.replaceChildren();
 
-  const cons = sel ? M.consiglio(stato, sel, giorni, adesso) : null;
-  const marchi = [], stretto = innerWidth < 700;
+  const marchi = [], linee = [], stretto = innerWidth < 700;
   document.body.classList.toggle("sceglie", !!sel);
   $('#stive').replaceChildren(...giorni.map((g) => {
     const lista = M.inGiorno(stato, g, adesso);
@@ -125,21 +162,23 @@ function disegna() {
     const marchio = sel && g === cons ? 'consigliato' : tipo === 'ritardo' ? 'ok' : tipo;
     marchi.push(marchio);
     const oltre = min > max;
+    linee.push({ max, oltre: oltre && !sel, spento: g < adesso || marchio === 'no' });
     let piede = max === 0 && !min ? 'riposo' : `${min} / ${max}`;
-    if (marchio === "consigliato") piede = stretto ? "migliore" : "consigliato";
+    if (marchio === "consigliato" && !stretto) piede = "consigliato";
     else if (marchio === "ultimo") piede = stretto ? "ultimo" : "ultimo imbarco";
     else if (marchio === "ok" && !stretto) piede = "libero: " + Math.max(0, max - min);
-    const capo = crea('button', { className: 'capo' }, crea('b', {}, M.formato(g, { weekday: 'short' })), crea('br'), M.formato(g, { day: 'numeric' }));
-    capo.setAttribute('aria-label', `${giornoLungo(g)}, ${min} minuti su ${max}${marchio && marchio !== 'no' ? ', ' + piede : ''}${tipo === 'no' ? ', non disponibile' : ''}`);
+    const capo = crea('button', { className: 'capo' }, crea('b', {}, M.formato(g, { weekday: 'short' })), crea('span', {}, M.formato(g, { day: 'numeric' })));
+    capo.setAttribute('aria-label', `${giornoLungo(g)}, ${min} minuti su ${max}${marchio && marchio !== 'no' ? ', ' + (marchio === 'consigliato' ? marchio : piede) : ''}${tipo === 'no' ? ', non disponibile' : ''}`);
     return crea('div', {
-      className: ['stiva', g === adesso && 'oggi', g < adesso && 'passato', oltre && !sel && 'oltre', marchio].filter(Boolean).join(' '),
+      className: ['stiva', g === adesso && 'oggi', g < adesso && 'passato', oltre && !sel && 'oltre', !max && !min && 'riposo', marchio].filter(Boolean).join(' '),
       dati: { g },
-    }, capo,
+    }, capo, crea('div', { className: 'boccaporto' }),
     crea('div', { className: 'vano' },
-      ...[...lista].sort((a, b) => a.fatto - b.fatto || b.minuti - a.minuti).map((c) => bottonePezzo(c, true)),
-      crea('div', { className: 'linea', stile: { '--l': Math.min(max, 162) } })),
+      ...[...lista].sort((a, b) => a.fatto - b.fatto || b.minuti - a.minuti).map((c) => bottonePezzo(c, true))),
     crea('div', { className: 'piede' }, piede));
   }));
+
+  tracciaScafo(linee); tracciaChiatta();
 
   if (id) document.querySelector(`#pannello [data-id="${id}"]`)?.focus();
   else if (capo) document.querySelector(`[data-g="${capo}"] .capo`)?.focus();
@@ -169,7 +208,7 @@ function aggiornaScena(giorni, attesa, marchi) {
 
 // ---------- Scheda del giorno
 function apriGiorno(g) {
-  aperto = g; disegnaGiorno(); $('#giorno').showModal();
+  aggiornaOggi(); aperto = g; disegnaGiorno(); $('#giorno').showModal();
   scena?.guarda(M.distanza(lun, g));
 }
 function disegnaGiorno() {
@@ -179,7 +218,13 @@ function disegnaGiorno() {
   $('#g-somma').textContent = min > max ? `${min} minuti su ${max}. Sposta qualcosa in un altro giorno per raddrizzare la nave.`
     : min ? `${min} minuti da fare su ${max}.` : lista.length ? "Tutto sbarcato: qui hai finito." : max ? 'Stiva vuota: è tempo libero, oppure spazio per anticipare.' : 'Giorno di riposo.';
   $('#g-somma').className = 'somma' + (min > max ? ' oltre' : '');
+  const daFare = lista.filter((c) => !c.fatto), scala = Math.max(165, min);
+  $('#g-carico').className = min > max ? 'oltre' : '';
+  $('#g-carico').replaceChildren(
+    ...daFare.map((c) => crea('span', { stile: { '--c': M.materia(c.materia).colore, width: c.minuti / scala * 100 + '%' } }, M.materia(c.materia).sigla)),
+    crea('i', { stile: { left: max / scala * 100 + '%' } }));
   $('#g-lista').replaceChildren(...lista.map((c) => crea('div', { className: 'voce' + (c.fatto ? ' fatto' : ''), stile: { '--c': M.materia(c.materia).colore } },
+    crea('b', { className: 'targa' }, M.materia(c.materia).sigla),
     crea('p', {}, crea('strong', {}, titolo(c)), `${M.materia(c.materia).nome}, ${c.minuti} minuti, per ${giornoBreve(c.consegna)}`),
     crea('div', {},
       crea('button', { className: c.fatto ? '' : 'forte', onclick: () => { c.fatto = !c.fatto; salva(); if (c.fatto) avvisa('Sbarcato. Un container in meno.'); } }, c.fatto ? 'Rimetti a bordo' : 'Fatto'),
@@ -196,6 +241,7 @@ function opzione(nome, valore, testo, attivo, cambia, colore) {
 // ---------- Modulo del compito
 const valore = (n) => $(`#modulo input[name="${n}"]:checked`)?.value;
 function apriModulo(c = null) {
+  aggiornaOggi();
   inModifica = c;
   $('#t-modulo').textContent = c ? 'Modifica compito' : 'Nuovo compito';
   $('#f-salva').textContent = c ? 'Salva' : 'Metti sulla chiatta';
@@ -222,11 +268,12 @@ function notaTempo() {
 }
 $('#f-data').addEventListener('input', () => { const r = $('#modulo input[name="consegna"]:checked'); if (r) r.checked = false; });
 $('#modulo form').addEventListener('submit', (e) => {
-  e.preventDefault();
+  e.preventDefault(); aggiornaOggi();
   const dati = { materia: valore('materia'), testo: $('#f-testo').value.trim(), consegna: $('#f-data').value || valore('consegna'), minuti: +valore('minuti') };
-  const manca = !dati.materia ? 'Scegli la materia.' : !dati.testo ? 'Scrivi che cosa devi fare.' : !dati.consegna ? 'Scegli per quando è.' : !dati.minuti ? 'Scegli quanto tempo ci vuole.' : '';
+  const manca = !dati.materia ? 'Scegli la materia.' : !dati.testo ? 'Scrivi che cosa devi fare.' : !dati.consegna ? 'Scegli per quando è.'
+    : dati.consegna < adesso && dati.consegna !== inModifica?.consegna ? 'La data di consegna è già passata: scegline un’altra.' : !dati.minuti ? 'Scegli quanto tempo ci vuole.' : '';
   $('#f-errore').textContent = manca;
-  if (manca) { $('#f-errore').scrollIntoView({ block: 'nearest' }); return; }
+  if (manca) return;
   if (inModifica) {
     for (const c of stato.compiti.filter((x) => x.gruppo === inModifica.gruppo)) {
       Object.assign(c, { materia: dati.materia, testo: dati.testo, consegna: dati.consegna });
@@ -241,8 +288,12 @@ $('#modulo form').addEventListener('submit', (e) => {
   $('#modulo').close(); salva();
 });
 $('#f-elimina').addEventListener('click', () => {
-  stato.compiti = stato.compiti.filter((c) => c.id !== inModifica.id);
-  scelto = null; $('#modulo').close(); salva(); avvisa('Compito eliminato.');
+  const posto = stato.compiti.findIndex((c) => c.id === inModifica.id), [tolto] = posto < 0 ? [] : stato.compiti.splice(posto, 1);
+  scelto = null; $('#modulo').close(); salva();
+  avvisa('Compito eliminato.', tolto && (() => {
+    if (!compito(tolto.id)) stato.compiti.splice(posto, 0, tolto);
+    salva(); avvisa('Il compito è tornato al suo posto.');
+  }));
 });
 
 function esempio() {
@@ -263,12 +314,18 @@ function esempio() {
 
 // ---------- Eventi
 $('#nuovo').onclick = () => { scelto = null; apriModulo(); };
-$('#indietro').onclick = () => { lun = M.piu(lun, -7); disegna(); };
-$('#avanti').onclick = () => { lun = M.piu(lun, 7); disegna(); };
+$('#indietro').onclick = () => { lun = M.piu(lun, -7); chiesto = null; disegna(); };
+$('#avanti').onclick = () => { lun = M.piu(lun, 7); chiesto = null; disegna(); };
 document.querySelectorAll('dialog').forEach((d) => {
   d.querySelector('.chiudi').onclick = () => d.close();
-  d.addEventListener('click', (e) => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); } });
 });
+// Un tocco fuori chiude la scheda del giorno, non il modulo: lì si perderebbe ciò che è scritto.
+{
+  const d = $('#giorno'); let giuFuori = false;
+  const fuori = (e) => { const r = d.getBoundingClientRect(); return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+  d.addEventListener('pointerdown', (e) => { giuFuori = fuori(e); });
+  d.addEventListener('click', (e) => { if (giuFuori && fuori(e)) d.close(); giuFuori = false; });
+}
 $('#giorno').addEventListener('close', () => { aperto = null; scena?.guarda(null); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && scelto && !document.querySelector('dialog[open]')) scegli(scelto); });
 
@@ -288,7 +345,7 @@ $('#pannello').addEventListener('pointerdown', (e) => {
   if (!p || e.pointerType !== 'mouse' || e.button || compito(p.dataset.id).fatto) return;
   const id = p.dataset.id, x0 = e.clientX, y0 = e.clientY;
   let ombra = null;
-  const sotto = (ev) => document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.stiva');
+  const sotto = (ev) => document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.stiva,.chiatta');
   const muovi = (ev) => {
     if (!ombra) {
       if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 7) return;
@@ -298,22 +355,33 @@ $('#pannello').addEventListener('pointerdown', (e) => {
     }
     ombra.style.left = ev.clientX + 'px'; ombra.style.top = ev.clientY + 'px';
     const s = sotto(ev);
-    document.querySelectorAll('.stiva').forEach((x) => x.classList.toggle('sopra', x === s));
+    document.querySelectorAll('.stiva,.chiatta').forEach((x) => x.classList.toggle('sopra', x === s));
   };
+  const smetti = () => {
+    removeEventListener('pointermove', muovi); removeEventListener('pointerup', fine); removeEventListener('pointercancel', fine); removeEventListener('keydown', esc, true);
+    ombra?.remove(); $('.chiatta').classList.remove('sopra');
+  };
+  const dimentica = () => setTimeout(() => { trascinato = false; }, 0); // il rilascio non deve valere come clic
   const fine = (ev) => {
-    removeEventListener('pointermove', muovi); removeEventListener('pointerup', fine); removeEventListener('pointercancel', fine);
+    smetti();
     if (!ombra) return;
-    ombra.remove(); trascinato = true; setTimeout(() => { trascinato = false; }, 0);
+    trascinato = true; dimentica();
     const s = ev.type === 'pointerup' && sotto(ev);
-    if (s) carica(id, s.dataset.g); else { scelto = null; disegna(); }
+    if (!s || !compito(id)) { scelto = null; disegna(); } else if (s.dataset.g) carica(id, s.dataset.g); else scarica(id);
   };
+  const esc = (ev) => {
+    if (ev.key !== 'Escape' || !ombra) return;
+    ev.preventDefault(); ev.stopPropagation(); smetti();
+    trascinato = true; addEventListener('pointerup', dimentica, { once: true });
+    scelto = null; disegna();
+  };
+  addEventListener('keydown', esc, true);
   addEventListener('pointermove', muovi); addEventListener('pointerup', fine); addEventListener('pointercancel', fine);
 });
 
-// La giornata può cambiare con la pagina aperta; un'altra scheda può aver salvato.
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && M.oggi() !== adesso) { adesso = M.oggi(); if (lun < M.lunedi(adesso)) lun = M.lunedi(adesso); disegna(); }
-});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) aggiornaOggi(); });
+setInterval(() => { if (!$('#fantasma')) aggiornaOggi(); }, 30000);
+// Un'altra scheda può aver salvato.
 addEventListener('storage', (e) => {
   if (e.key !== CHIAVE || !e.newValue) return;
   try { stato = { ...M.statoVuoto(), ...JSON.parse(e.newValue) }; disegna(); } catch { /* ignora */ }
@@ -327,6 +395,9 @@ function misura() {
 }
 addEventListener('resize', misura);
 new ResizeObserver(misura).observe($('#pannello'));
+const ritraccia = new ResizeObserver(() => { tracciaScafo(); tracciaChiatta(); });
+ritraccia.observe($('#scafo')); ritraccia.observe($('.chiatta'));
+document.fonts?.ready.then(() => { tracciaScafo(); tracciaChiatta(); });
 
 // Con una rete debole un file può non arrivare: si riprova prima di rinunciare al 3D.
 async function caricaScena() {
@@ -336,24 +407,25 @@ async function caricaScena() {
   }
 }
 let creazione = null;
-async function avviaScena(v) {
-  const [{ creaScena }, { caricaFoto }] = await Promise.all([caricaScena(), import('./mare.js'), document.fonts.load('700 40px "Barlow Condensed"').catch(() => {})]);
+async function avviaScena() {
+  const [{ creaScena }] = await Promise.all([caricaScena(), document.fonts.load('700 40px "Barlow Condensed"').catch(() => {})]);
+  const { caricaFoto } = await import('./mare.js'); // già arrivato insieme alla scena, con i suoi nuovi tentativi
   // La foto del cielo ha qualche secondo per arrivare; se tarda, la nave parte lo stesso e il cielo cambia dopo.
-  const attesaFoto = caricaFoto(v === 'alta').catch((e) => { console.warn('Cielo fotografico non disponibile', e); return null; });
+  const attesaFoto = caricaFoto().catch((e) => { console.warn('Cielo fotografico non disponibile', e); return null; });
   const foto = await Promise.race([attesaFoto, new Promise((r) => setTimeout(r, 4000, null))]);
   $('#cartellini').replaceChildren(...Array.from({ length: 7 }, () => crea('div')));
   scena = creaScena($('#mare'), {
-    qualita: v, foto, cartellini: [...$('#cartellini').children],
+    foto, cartellini: [...$('#cartellini').children],
     stiva: (i) => toccaStiva(M.piu(lun, i)),
     container: (id) => { const c = compito(id); if (scelto && scelto !== id && !M.daSistemare(c, adesso)) carica(scelto, c.giorno); else scegli(id); },
-    lento: () => { if (vista === 'alta') { cambiaVista('leggera', true); avvisa('Ho alleggerito la grafica per renderla più fluida.'); } },
+    lento: () => { if (vista === 'alta') avvisa('Se la nave va a scatti, scegli in alto «Solo piano di carico».'); },
   });
   if (!foto) attesaFoto.then((f) => f && scena.cielo(f));
 }
 async function cambiaVista(v, ricorda) {
   const richiesta = (cambiaVista.ultima = {});
   if (v !== 'piano' && !scena) {
-    try { await (creazione ||= avviaScena(v)); } catch (err) {
+    try { await (creazione ||= avviaScena()); } catch (err) {
       console.error(err); creazione = null;
       v = 'piano'; ricorda = false;
       avvisa('La nave 3D non parte su questo dispositivo. Il piano di carico funziona lo stesso.');
@@ -363,11 +435,11 @@ async function cambiaVista(v, ricorda) {
   vista = v; $('#vista').value = v;
   if (ricorda) memoria.scrivi(CHIAVE + '-vista', v);
   document.body.classList.toggle('piano', v === 'piano');
-  scena?.qualita(v);
+  scena?.attiva(v !== 'piano');
   disegna();
 }
 $('#vista').onchange = (e) => cambiaVista(e.target.value, true);
 
 disegna();
 const salvata = memoria.leggi(CHIAVE + '-vista');
-cambiaVista(['alta', 'leggera', 'piano'].includes(salvata) ? salvata : matchMedia('(pointer:coarse)').matches ? 'leggera' : 'alta', false);
+cambiaVista(salvata === 'piano' ? 'piano' : 'alta', false);

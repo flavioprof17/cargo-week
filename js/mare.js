@@ -69,9 +69,9 @@ const immagine = (url, srgb) => new THREE.TextureLoader().loadAsync(url).then((t
   if (srgb) t.colorSpace = THREE.SRGBColorSpace; else t.generateMipmaps = false, t.minFilter = THREE.LinearFilter;
   t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 });
-export async function caricaFoto(grande) {
-  const [foto, luce] = await Promise.all([immagine(`cielo/cielo-${grande ? 'grande' : 'piccolo'}.webp`, true), immagine('cielo/luce.png', false)]);
-  return { foto, luce, lod: grande ? 4 : 3 };
+export async function caricaFoto() {
+  const [foto, luce] = await Promise.all([immagine('cielo/cielo-grande.webp', true), immagine('cielo/luce.png', false)]);
+  return { foto, luce, lod: 4 };
 }
 export function creaCieloFoto(renderer, { foto, luce, lod }) {
   const uniforms = { uFoto: { value: foto }, uLuce: { value: luce }, uGiro: { value: U_SOLE - AZ_SOLE / (2 * Math.PI) }, uLod: { value: lod } };
@@ -97,19 +97,31 @@ export function altezza(x, z, t) {
 }
 
 function griglia(giri, spicchi) {
-  const p = [0, 0, 0], ix = [];
+  // Oltre 1500 m l'acqua è piatta e bastano pochi anelli. La griglia è divisa in spicchi: si disegnano solo quelli inquadrati.
+  const p = [0, 0, 0], raggi = [];
+  for (let i = 1; i <= giri; i++) { const r = 55 * i / giri + 6500 * Math.pow(i / giri, 6); if (r > 1600) break; raggi.push(r); }
+  raggi.push(2100, 3000, 4500, 6555); giri = raggi.length;
   for (let i = 1; i <= giri; i++) {
-    const r = 55 * i / giri + 6500 * Math.pow(i / giri, 6);
+    const r = raggi[i - 1];
     for (let j = 0; j < spicchi; j++) { const a = (j + (i % 2) * .5) / spicchi * Math.PI * 2; p.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
   }
-  for (let j = 0; j < spicchi; j++) ix.push(0, 1 + (j + 1) % spicchi, 1 + j);
-  for (let i = 0; i < giri - 1; i++) for (let j = 0; j < spicchi; j++) {
-    const a = 1 + i * spicchi + j, b = 1 + i * spicchi + (j + 1) % spicchi, c = a + spicchi, d = b + spicchi;
-    ix.push(a, b, c, b, d, c);
+  const punti = new THREE.Float32BufferAttribute(p, 3), PARTI = 20, passo = spicchi / PARTI, v = new THREE.Vector3();
+  const fasce = [0, raggi.findIndex((r) => r > 45), raggi.findIndex((r) => r > 260), giri - 1], pezzi = [];
+  for (let f = 0; f < 3; f++) for (let q = 0; q < PARTI; q++) {
+    const ix = [], scatola = new THREE.Box3();
+    for (let j = q * passo; j < (q + 1) * passo; j++) {
+      if (!f) ix.push(0, 1 + (j + 1) % spicchi, 1 + j);
+      for (let i = fasce[f]; i < fasce[f + 1]; i++) {
+        const a = 1 + i * spicchi + j, b = 1 + i * spicchi + (j + 1) % spicchi, c = a + spicchi, d = b + spicchi;
+        ix.push(a, b, c, b, d, c);
+      }
+    }
+    for (const k of ix) scatola.expandByPoint(v.fromBufferAttribute(punti, k));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', punti); g.setIndex(ix);
+    g.boundingSphere = scatola.expandByScalar(3).getBoundingSphere(new THREE.Sphere()); // margine per il moto delle onde
+    pezzi.push(g);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix);
-  return g;
+  return pezzi;
 }
 
 export function creaMare(renderer, cielo) {
@@ -176,18 +188,18 @@ export function creaMare(renderer, cielo) {
         float D=exp(-dot(z,z)/(2.*sv))/(6.2832*sv*pow(max(H.y,.05),4.)),FH=.02+.98*pow(1.-max(dot(H,V),0.),5.);
         col+=vec3(1.,.80,.56)*min(D*FH/(4.*max(nv,.09))*2.6,34.)*luce;
         // schiuma: nasce dove le creste si ripiegano, resta e si sfilaccia
-        vec2 dr=vX+texture2D(s0,vX/${L[0]}).xz;
-        float f0=texture2D(s0,vX/${L[0]}).w,f1=texture2D(s1,vX/${L[1]}).w;
-        float f=f0*(.30+.95*f1)*smoothstep(.36,.62,raf);
-        float tr=texture2D(uSchiuma,dr/6.3+uT*.004).r*.62+texture2D(uSchiuma,dr/1.9-uT*.006).r*.38;
+        vec4 q0=texture2D(s0,vX/${L[0]});vec2 dr=vX+q0.xz,gx=dFdx(dr),gy=dFdy(dr);
+        float f=q0.w*(.30+.95*texture2D(s1,vX/${L[1]}).w)*smoothstep(.36,.62,raf);
+        if(f>.015||(d<2.4&&d>-1.2)){ // altrove la schiuma non può esserci: inutile calcolarla
+        float tr=textureGrad(uSchiuma,dr/6.3+uT*.004,gx/6.3,gy/6.3).r*.62+textureGrad(uSchiuma,dr/1.9-uT*.006,gx/1.9,gy/1.9).r*.38;
         float sch=smoothstep(1.02-f*.95,1.42-f*.95,tr+f*.35);
         // bordo d'acqua che lambisce scafo e chiatta
-        float on=.38+.5*alt+.35*(texture2D(uRum,vX/9.+uT*vec2(.01,.006)).g-.5);
-        float bordo=smoothstep(on+.55,on-.25,d)*step(-1.2,d)*smoothstep(.25,.72,texture2D(uRum,vX/23.+uT*vec2(-.004,.007)).r+alt*.35);
+        float on=.38+.5*alt+.35*(textureGrad(uRum,vX/9.+uT*vec2(.01,.006),gx/9.,gy/9.).g-.5);
+        float bordo=smoothstep(on+.55,on-.25,d)*step(-1.2,d)*smoothstep(.25,.72,textureGrad(uRum,vX/23.+uT*vec2(-.004,.007),gx/23.,gy/23.).r+alt*.35);
         sch=max(sch,bordo*smoothstep(.34,.72,tr+bordo*.18)*.72);
         sch*=1.-smoothstep(260.,900.,dist)*.6;
         vec3 biancoSch=vec3(.60,.63,.64)*(vec3(1.,.86,.68)*max(dot(N,S),0.)*1.9*luce+textureLod(uCielo,vec3(0.,1.,0.),6.).rgb*1.5+.10);
-        col=mix(col,biancoSch,clamp(sch,0.,.88));
+        col=mix(col,biancoSch,clamp(sch,0.,.88));}
         vec3 oriz=textureLod(uCielo,normalize(vec3(-V.x,.012,-V.z)),1.5).rgb;
         col=mix(col,oriz,(1.-exp(-pow(dist/2900.,1.35)))*.95);
         gl_FragColor=vec4(col,1.);
@@ -195,16 +207,15 @@ export function creaMare(renderer, cielo) {
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), m);
-  mesh.frustumCulled = false;
+  const mesh = new THREE.Group();
   let mareVivo = null;
   return {
     mesh, u,
-    dettaglio(alto) {
-      const N = alto ? 256 : 128, sp = alto ? 440 : 220;
-      if (mareVivo?.N === N) return;
-      mareVivo?.butta(); mareVivo = creaOceano(renderer, N);
-      mesh.geometry.dispose(); mesh.geometry = griglia(alto ? 300 : 150, sp);
+    prepara() {
+      const N = 256, sp = 440;
+      if (mareVivo) return;
+      mareVivo = creaOceano(renderer, N);
+      mesh.add(...griglia(300, sp).map((g) => { const o = new THREE.Mesh(g, m); o.renderOrder = 1; return o; })); // dopo la nave: l'acqua nascosta non si calcola
       u.uCella.value = 2 * Math.PI / sp; u.uTex.value = LATI[0] / N;
     },
     passo(t, dt) {

@@ -76,7 +76,7 @@ export function consiglio(s, c, giorni, adesso) {
     const max = limite(s, g);
     if (tipo === 'no' || max === 0) continue;
     const altri = s.compiti.filter((x) => x.id !== c.id && x.giorno === g && !daSistemare(x, adesso));
-    const dopo = altri.reduce((t, x) => t + x.minuti, 0) + c.minuti;
+    const dopo = altri.reduce((t, x) => t + (x.fatto ? 0 : x.minuti), 0) + c.minuti;
     let p = dopo / max;
     if (dopo > max) p += 5;
     if (tipo === 'ultimo') p += 2;
@@ -89,6 +89,21 @@ export function consiglio(s, c, giorni, adesso) {
     if (p < punti) { punti = p; migliore = g; }
   }
   return migliore;
+}
+
+// I fatti che spiegano il consiglio: li mostra la pagina, la scelta resta all'alunno.
+export function motivi(s, c, g, adesso) {
+  const occupati = s.compiti.filter((x) => x.id !== c.id && x.giorno === g && !daSistemare(x, adesso))
+    .reduce((t, x) => t + (x.fatto ? 0 : x.minuti), 0);
+  const max = limite(s, g);
+  const vicino = s.compiti.filter((x) => x.id !== c.id && x.gruppo === c.gruppo && x.giorno && (x.fatto || !daSistemare(x, adesso)))
+    .map((x) => x.giorno).sort((a, b) => Math.abs(distanza(a, g)) - Math.abs(distanza(b, g)))[0];
+  return {
+    max, liberi: Math.max(0, max - occupati), dopo: occupati + c.minuti,
+    tipo: imbarco(c, g, adesso), margine: distanza(g, c.consegna) - 1,
+    pezzo: vicino && Math.abs(distanza(vicino, g)) > 1 ? vicino : null,
+    giaQui: c.giorno === g,
+  };
 }
 
 // Disposizione fisica in una stiva: 3 file, 2 mezze lunghezze. Misure in metri.
