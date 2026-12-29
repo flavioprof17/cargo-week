@@ -305,6 +305,9 @@ export function creaNave() {
   const pesc = scritta('', 128, 512, 74, '#e9e8e0', (g) => { ['5', '4', '3', '2'].forEach((n, i) => g.fillText(n, 64, 60 + i * 128)); });
   const avviso = scritta('', 1024, 128, 90, '#a3231a', (g) => { g.font = '700 100px "Barlow Condensed", sans-serif'; g.fillText('LA SICUREZZA PRIMA DI TUTTO', 512, 68); });
   for (const s of [1, -1]) nave.add(decalco(-33.6, -24.8, 1.6, 2.85, s, nome), decalco(5.75, 7.55, .95, 2.75, s, marca), decalco(35.0, 35.5, .2, 3.4, s, pesc), decalco(-35.6, -35, .2, 3.4, s, pesc));
+  // firma piccola a prua, fra l'ultima stiva e l'ancora
+  const firma = scritta('', 448, 128, 100, '#e9e8e0', (g) => { g.font = 'italic 600 104px "Barlow Condensed", sans-serif'; g.fillText('Prof. Flavio', 224, 68); });
+  for (const s of [1, -1]) nave.add(decalco(29.15, 32.15, 4.2, 5.06, s, firma));
   const piana = (t, w, hh, x, y, z, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.position.set(x, y, z); m.rotation.y = ry; nave.add(m); };
   piana(avviso, 7.4, .92, -25.09 + .17, yp + .5, 0, q90); piana(porto, 6.4, 1.6, X0 - .03, 2.2, 0, -q90);
   // giorni verniciati sul fianco, sotto ogni stiva
