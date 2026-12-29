@@ -41,6 +41,22 @@ export const formato = (g, opz) => new Intl.DateTimeFormat('it-IT', { timeZone: 
 
 // --- Stato
 export const statoVuoto = () => ({ versione: 1, compiti: [], limiti: {} });
+const giornoVero = (g) => typeof g === 'string' && /^\d{4}-\d\d-\d\d$/.test(g) && !isNaN(inData(g)) && inTesto(inData(g)) === g;
+// Dati riletti dal browser: si tiene tutto ciò che è leggibile, così un compito rovinato non blocca la pagina.
+export function ripulisci(d) {
+  const intero = !!d && Array.isArray(d.compiti), visti = new Set();
+  const compiti = (intero ? d.compiti : []).filter((c) => {
+    const ok = c && typeof c.id === 'string' && c.id && !visti.has(c.id) && typeof c.testo === 'string' && c.testo
+      && giornoVero(c.consegna) && Number.isFinite(c.minuti) && c.minuti > 0;
+    if (ok) visti.add(c.id);
+    return ok;
+  }).map((c) => {
+    const giorno = giornoVero(c.giorno) ? c.giorno : null;
+    return { ...c, gruppo: c.gruppo || c.id, parte: c.parte || 1, parti: c.parti || 1, giorno, fatto: !!(giorno && c.fatto) };
+  });
+  const limiti = Object.fromEntries(Object.entries((intero && d.limiti) || {}).filter(([g, v]) => giornoVero(g) && Number.isFinite(v) && v >= 0));
+  return { stato: { ...statoVuoto(), ...(intero ? d : {}), compiti, limiti }, scartati: intero ? d.compiti.length - compiti.length : 1 };
+}
 export const limite = (s, g) => s.limiti[g] ?? LIMITE_BASE;
 const nuovoId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 

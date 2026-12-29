@@ -16,15 +16,18 @@ const memoria = {
   scrivi(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
 };
 
-let stato = M.statoVuoto();
-try {
-  const d = JSON.parse(memoria.leggi(CHIAVE));
-  if (d && Array.isArray(d.compiti)) stato = { ...stato, ...d };
-} catch { /* dati illeggibili: si parte da una nave vuota */ }
+function interpreta(testo) {
+  let d = null;
+  try { d = JSON.parse(testo); } catch { /* illeggibile: ripulisci parte da una nave vuota */ }
+  return M.ripulisci(d);
+}
+const salvato = memoria.leggi(CHIAVE);
+let { stato, scartati } = salvato ? interpreta(salvato) : { stato: M.statoVuoto(), scartati: 0 };
+if (scartati) memoria.scrivi(CHIAVE + '-copia', salvato); // l'originale resta, nel caso si possa recuperare a mano
 
 let adesso = M.oggi();
 let lun = M.lunedi(adesso);
-let scelto = null, aperto = null, inModifica = null, scena = null, vista = 'piano', erroreSalva = false, calato = null;
+let scelto = null, aperto = null, inModifica = null, scena = null, vista = 'piano', calato = null;
 let chiesto = null; // il container per cui l'alunno ha chiesto un consiglio
 
 const compito = (id) => stato.compiti.find((c) => c.id === id);
@@ -50,10 +53,7 @@ function aggiornaOggi() {
   disegna();
 }
 function salva() {
-  if (!memoria.scrivi(CHIAVE, JSON.stringify(stato)) && !erroreSalva) {
-    erroreSalva = true;
-    avvisa('Questo browser non salva i dati: chiudendo la pagina perderai il carico.');
-  }
+  $('#non-salva').hidden = memoria.scrivi(CHIAVE, JSON.stringify(stato));
   disegna();
 }
 
@@ -279,7 +279,10 @@ $('#modulo form').addEventListener('submit', (e) => {
       Object.assign(c, { materia: dati.materia, testo: dati.testo, consegna: dati.consegna });
       if (c.giorno && !c.fatto && c.consegna > adesso && c.giorno >= c.consegna) c.giorno = null;
     }
-    inModifica.minuti = dati.minuti;
+    // Un'altra scheda può aver salvato nel frattempo: si cerca il compito di adesso, non quello di quando si è aperto il modulo.
+    const c = compito(inModifica.id);
+    if (c) c.minuti = dati.minuti;
+    else stato.compiti.push({ ...inModifica, ...dati, giorno: null, fatto: false });
   } else {
     const nuovi = M.nuoviCompiti(dati);
     stato.compiti.push(...nuovi);
@@ -349,6 +352,7 @@ $('#pannello').addEventListener('pointerdown', (e) => {
   const muovi = (ev) => {
     if (!ombra) {
       if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 7) return;
+      if (!compito(id)) { smetti(); return; }
       scelto = id; disegna();
       ombra = crea('div', { id: 'fantasma', className: 'pezzo', stile: { '--c': M.materia(compito(id).materia).colore } }, M.materia(compito(id).materia).sigla);
       document.body.append(ombra);
@@ -384,7 +388,8 @@ setInterval(() => { if (!$('#fantasma')) aggiornaOggi(); }, 30000);
 // Un'altra scheda può aver salvato.
 addEventListener('storage', (e) => {
   if (e.key !== CHIAVE || !e.newValue) return;
-  try { stato = { ...M.statoVuoto(), ...JSON.parse(e.newValue) }; disegna(); } catch { /* ignora */ }
+  const letto = interpreta(e.newValue);
+  if (!letto.scartati) { stato = letto.stato; disegna(); }
 });
 
 // ---------- Vista 3D
@@ -441,5 +446,7 @@ async function cambiaVista(v, ricorda) {
 $('#vista').onchange = (e) => cambiaVista(e.target.value, true);
 
 disegna();
+$('#non-salva').hidden = memoria.scrivi(CHIAVE + '-prova', '1');
+if (scartati) avvisa(stato.compiti.length ? 'Una parte dei dati salvati era rovinata. Controlla che ci siano tutti i compiti.' : 'I dati salvati erano rovinati e non si possono leggere. Riscrivi i compiti.');
 const salvata = memoria.leggi(CHIAVE + '-vista');
 cambiaVista(salvata === 'piano' ? 'piano' : 'alta', false);
