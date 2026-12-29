@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nave Anticipo, il piano di carico della settimana</title>
+<meta name="description" content="Distribuisci i compiti nelle stive della nave e parti in anticipo.">
+<meta name="theme-color" content="#0F2730">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23F2B21B' d='M7 9h8v7H7zM17 9h8v7h-8z'/%3E%3Cpath fill='%230F2730' d='M2 18h28l-5 9H7z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="stile.css">
+<script type="importmap">{"imports":{"three":"./libs/three.module.js"}}</script>
+</head>
+<body class="piano">
+<canvas id="mare" aria-hidden="true"></canvas>
+<div id="cartellini" aria-hidden="true"></div>
+
+<header>
+  <h1>Nave Anticipo</h1>
+  <div class="viaggio">
+    <button id="indietro" aria-label="Settimana precedente">‹</button>
+    <span id="periodo" aria-live="polite"></span>
+    <button id="avanti" aria-label="Settimana successiva">›</button>
+  </div>
+  <label class="vista"><span>Vista</span>
+    <select id="vista">
+      <option value="alta">Nave, qualità alta</option>
+      <option value="leggera">Nave, leggera</option>
+      <option value="piano">Solo piano di carico</option>
+    </select>
+  </label>
+</header>
+
+<main id="pannello" aria-label="Piano di carico">
+  <div id="guida"></div>
+  <section class="chiatta" aria-labelledby="t-chiatta">
+    <h2 id="t-chiatta">Sulla chiatta <small id="conta"></small></h2>
+    <div id="attesa"></div>
+    <button id="nuovo" class="forte">Nuovo compito</button>
+  </section>
+  <div id="stive"></div>
+</main>
+
+<dialog id="modulo" aria-labelledby="t-modulo">
+  <form method="dialog" novalidate>
+    <h2 id="t-modulo">Nuovo compito</h2>
+    <fieldset><legend>Materia</legend><div id="f-materie" class="scelte"></div></fieldset>
+    <label class="campo">Che cosa devi fare?
+      <input id="f-testo" maxlength="80" autocomplete="off" placeholder="Esercizi pagina 42">
+    </label>
+    <fieldset><legend>Per quando?</legend><div id="f-giorni" class="scelte"></div>
+      <label class="campo riga">Altra data <input id="f-data" type="date"></label></fieldset>
+    <fieldset id="f-tempo-box"><legend>Quanto tempo ci vuole?</legend><div id="f-tempo" class="scelte"></div>
+      <p id="f-nota" class="nota"></p></fieldset>
+    <p id="f-errore" class="errore" role="alert"></p>
+    <div class="azioni"><button type="button" id="f-elimina" class="pericolo">Elimina</button>
+      <button type="button" class="chiudi">Annulla</button>
+      <button type="submit" class="forte" id="f-salva">Metti sulla chiatta</button></div>
+  </form>
+</dialog>
+
+<dialog id="giorno" aria-labelledby="t-giorno">
+  <div class="testa"><h2 id="t-giorno"></h2><button class="chiudi">Chiudi</button></div>
+  <p id="g-somma" class="somma"></p>
+  <div id="g-lista"></div>
+  <fieldset><legend>Quanto puoi studiare questo giorno?</legend><div id="g-limite" class="scelte"></div></fieldset>
+</dialog>
+
+<div id="avviso" role="status"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
